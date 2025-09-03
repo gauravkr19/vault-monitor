@@ -1,0 +1,28 @@
+apiVersion: gauravkr19.dev/v1alpha1
+kind: VaultMonitor
+metadata:
+  labels:
+    app.kubernetes.io/name: vault-monitor
+    app.kubernetes.io/managed-by: kustomize
+  name: vaultmonitor-sample
+spec:
+  probeIntervalSeconds: 20   # run probe every 5m
+  agentImage: "docker.io/gauravkr19/vault-monitor-agent:v10"
+  agentServiceAccount: "default"
+  aggregatorURL: "http://localhost:8080"
+  namespace: "vault"
+  dbConnections:
+    - name: demo-db
+      host: postgresql-jenkins.database
+      driver: postgres
+      port: 5432
+      dbName: root
+      sslMode: disable
+      secretName: db-password-sync-test
+    - name: demo-db2
+      host: postgres-service.database
+      driver: postgres
+      port: 5432
+      dbName: root
+      sslMode: disable
+      secretName: db-password-sync-test2

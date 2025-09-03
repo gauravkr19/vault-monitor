@@ -1,0 +1,20 @@
+probeintervalseconds: 15
+namespace: "vault"
+agentimage: docker.io/gauravkr19/vault-monitor-agent:v10
+agentserviceaccount: default
+aggregatorurl: "http://localhost:8080"
+dbconnections:
+    - name: demo-db
+      secretname: db-password-sync-test
+      host: 172.31.102.70:8015
+      port: 8015
+      dbname: root
+      driver: postgres
+      sslmode: disable
+    - name: demo-db2
+      secretname: db-password-sync-test2
+      host: 172.31.102.69:8016
+      port: 8016
+      dbname: root
+      driver: postgres
+      sslmode: disable

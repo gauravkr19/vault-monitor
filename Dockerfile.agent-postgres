@@ -1,0 +1,25 @@
+# --- builder stage ---
+FROM golang:1.24 AS builder
+WORKDIR /src
+
+# Cache deps
+COPY go.mod go.sum ./
+RUN go mod download
+
+# Copy everything and build
+COPY . .
+WORKDIR /src/cmd/agent
+
+# Disable CGO for a static binary (only safe if your imports do not require cgo)
+ENV CGO_ENABLED=0
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/agent .
+
+# --- final stage ---
+# FROM gcr.io/distroless/cc-debian11
+FROM debian:bullseye-slim
+RUN apt-get update && apt-get install -y ca-certificates procps curl && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /out/agent /usr/local/bin/agent
+RUN chmod +x /usr/local/bin/agent
+# give container a shell for debugging
+ENTRYPOINT ["/usr/local/bin/agent"]

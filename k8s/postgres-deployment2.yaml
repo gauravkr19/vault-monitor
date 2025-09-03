@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-deployment
+  namespace: database
+  labels:
+    app: database
+spec:
+  selector:
+    matchLabels:
+      app: database
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: database
+    spec:
+      containers:
+        - name: postgres
+          image: docker.io/postgres:16
+          env:
+            # - name: POSTGRES_DB
+            #   value: jenkins
+            - name: POSTGRES_USER
+              value: root
+            - name: POSTGRES_PASSWORD
+              value: rootpassword             
+          ports:
+            - containerPort: 5432
+              name: postgresql
+          resources: {}           
+
+# ---
+# apiVersion: v1
+# kind: PersistentVolumeClaim
+# metadata:
+#   name: postgresql-claim0
+#   namespace: database
+#   labels:
+#     app: postgresql
+#     app: database
+# spec:
+#   accessModes:
+#     - ReadWriteOnce
+#   resources:
+#     requests:
+#       storage: 100Mi            
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app: database
+  name: postgres-service
+  namespace: database
+spec:
+  ports:
+  - port: 5432
+    protocol: TCP
+    targetPort: 5432
+  selector:
+    app: database
