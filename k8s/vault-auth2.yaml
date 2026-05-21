@@ -2,35 +2,35 @@ apiVersion: secrets.hashicorp.com/v1beta1
 kind: VaultAuth
 metadata:
   name: vaultauth-new
-  namespace: vault
+  namespace: database
 spec:
   kubernetes:
     audiences:
     - https://kubernetes.default.svc.cluster.local
-    role: auth-role-new
+    role: vso-sync-compare-newns
     serviceAccount: default
   method: kubernetes
   mount: kubernetes
-  vaultConnectionRef: default
+  # vaultConnectionRef: default
 ---
 apiVersion: secrets.hashicorp.com/v1beta1
 kind: VaultDynamicSecret
 metadata:
   name: vds-loop-test
-  namespace: vault
+  namespace: database
 spec:
   allowStaticCreds: true
   mount: database
-  path: static-creds/dev-postgres2
+  path: static-creds/dev-postgres
 
   destination:
     create: true
     overwrite: true
     name: db-password-sync-test2
 
-  rolloutRestartTargets:
-  - kind: Deployment
-    name: vaultmonitor-sample-agent
+  # rolloutRestartTargets:
+  # - kind: Deployment
+  #   name: vaultmonitor-sample-agent
 
   vaultAuthRef: vaultauth-new
 

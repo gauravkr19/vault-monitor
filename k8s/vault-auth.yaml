@@ -7,8 +7,8 @@ spec:
   kubernetes:
     audiences:
     - https://kubernetes.default.svc.cluster.local
-    role: auth-role
-    serviceAccount: default
+    role: vso-sync-compare
+    serviceAccount: vault
   method: kubernetes
   mount: kubernetes
   vaultConnectionRef: default
@@ -28,8 +28,20 @@ spec:
     overwrite: true
     name: db-password-sync-test
 
-  rolloutRestartTargets:
-  - kind: Deployment
-    name: vaultmonitor-sample-agent
+  # rolloutRestartTargets:
+  # - kind: Deployment
+  #   name: vaultmonitor-sample-agent
 
   vaultAuthRef: vaultauth-apps
+
+# vault write auth/kubernetes/role/vso-sync-compare \
+#    bound_service_account_names="vault" \
+#    bound_service_account_namespaces="vault" \
+#    token_policies=demo-auth-policy-db \
+#    audience=https://kubernetes.default.svc.cluster.local
+
+# vault policy write demo-auth-policy-db - <<EOF
+# path "database/static-creds/dev-postgres" {
+#    capabilities = ["read"]
+# }
+# EOF

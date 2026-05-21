@@ -1,0 +1,24 @@
+server:
+  ha:
+    enabled: true
+    replicas: 1
+    raft:
+      enabled: true
+
+  dataStorage:
+    enabled: true
+
+  logLevel: info
+  # service:
+  #   enabled: true
+  #   type: ClusterIP
+  #   # Port on which Vault server is listening
+  #   port: 8200
+  #   # Target port to which the service should be mapped to
+  #   targetPort: 8200
+ui:
+  enabled: true
+  serviceType: "NodePort"
+
+injector:
+  enabled: "false"
