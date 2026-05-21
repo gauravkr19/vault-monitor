@@ -1,0 +1,21 @@
+items:
+- name: dev-postgres
+  vault:
+    mount: database
+    path: static-creds/dev-postgres
+  targets:
+  - namespace: vault
+    secret_name: db-password-sync-test
+    vds_name: vds-sync-test
+  - namespace: database
+    secret_name: db-password-sync-test23
+    vds_name: vds-loop-test
+# case2: strip prefix for tibco mft
+- name: tibco-mft
+  vault:
+    mount: database
+    path: static-creds/tibco-mft
+  targets:
+    - namespace: uat-tibco-mft
+      secret_name: uat-mft-vault-db-secret
+      strip_prefix: "CLR:"

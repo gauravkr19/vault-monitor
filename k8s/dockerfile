@@ -1,0 +1,35 @@
+# syntax=docker/dockerfile:1
+
+FROM golang:1.25-alpine AS builder
+
+WORKDIR /src
+
+RUN apk add --no-cache ca-certificates git
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+# Build a static Linux binary.
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+    -trimpath \
+    -ldflags="-s -w" \
+    -o /out/vso-sync-check .
+
+FROM alpine:3.22
+
+RUN apk add --no-cache ca-certificates curl \
+    && addgroup -S app \
+    && adduser -S -G app app
+
+WORKDIR /app
+
+COPY --from=builder /out/vso-sync-check /app/vso-sync-check
+
+USER app
+
+EXPOSE 8080
+
+ENTRYPOINT ["/app/vso-sync-check"]
+CMD ["-config", "/etc/vso-sync-check/config.yaml"]
