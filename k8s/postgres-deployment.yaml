@@ -97,3 +97,4 @@ spec:
           operator: In
           values:
           - ad93359e9b2c.mylabserver.com
+          - ad93359e9b1c.mylabserver.com

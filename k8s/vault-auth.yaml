@@ -7,7 +7,7 @@ spec:
   kubernetes:
     audiences:
     - https://kubernetes.default.svc.cluster.local
-    role: vso-sync-compare
+    role: auth-role
     serviceAccount: vault
   method: kubernetes
   mount: kubernetes
@@ -28,9 +28,9 @@ spec:
     overwrite: true
     name: db-password-sync-test
 
-  # rolloutRestartTargets:
-  # - kind: Deployment
-  #   name: vaultmonitor-sample-agent
+  rolloutRestartTargets:
+  - kind: Deployment
+    name: vaultmonitor-sample-agent
 
   vaultAuthRef: vaultauth-apps
 

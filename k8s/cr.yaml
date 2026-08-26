@@ -6,7 +6,7 @@ metadata:
     app.kubernetes.io/managed-by: kustomize
   name: vaultmonitor-sample
 spec:
-  probeIntervalSeconds: 20   # run probe every 5m
+  probeIntervalSeconds: 15   # run probe every 5m, atleast 15s
   agentImage: "docker.io/gauravkr19/vault-monitor-agent:v10"
   agentServiceAccount: "default"
   aggregatorURL: "http://localhost:8080"
@@ -16,13 +16,13 @@ spec:
       host: postgresql-jenkins.database
       driver: postgres
       port: 5432
-      dbName: root
+      dbName: jenkins
       sslMode: disable
       secretName: db-password-sync-test
-    - name: demo-db2
-      host: postgres-service.database
-      driver: postgres
-      port: 5432
-      dbName: root
-      sslMode: disable
-      secretName: db-password-sync-test2
+    # - name: demo-db2
+    #   host: postgres-service.database
+    #   driver: postgres
+    #   port: 5432
+    #   dbName: root
+    #   sslMode: disable
+    #   secretName: db-password-sync-test2

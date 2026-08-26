@@ -34,7 +34,6 @@ func main() {
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 
-	// go func() { <-sigCh; cancel() }()
 	go func() {
 		<-sigCh
 		log.Println("shutting down")
@@ -55,14 +54,7 @@ func main() {
 	// baseBackoff and maxBackoff control backoff; summaryInterval controls periodic summary logging.
 	mgr := monitor.NewManager(30*time.Second, 15*time.Minute, 15*time.Minute)
 
-	monitor.StartMetricsServer(ctx, ":8092")
-	// http.Handle("/vault_metrics", promhttp.Handler())
-	// log.Println("starting metrics server on :8092")
-	// go func() {
-	// 	if err := http.ListenAndServe(":8092", nil); err != nil {
-	// 		log.Fatalf("failed to start metrics server: %v", err)
-	// 	}
-	// }()
+	monitor.StartMetricsServer(ctx, ":8080")
 
 	// Start the probe loop consuming config updates
 	agent.StartProbeLoop(ctx, mgr, configCh, *maxWorkers)

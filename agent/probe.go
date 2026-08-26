@@ -27,12 +27,15 @@ import (
 //   - Uses a timer that is safely reset when interval changes.
 //   - Probe goroutines are protected by recover() to avoid process-wide panics.
 func StartProbeLoop(ctx context.Context, mgr *monitor.Manager, configCh <-chan *gauravkr19devv1alpha1.VaultMonitorSpec, maxWorkers int) {
+	if maxWorkers <= 0 {
+		maxWorkers = 1
+	}
 	var (
 		mu          sync.RWMutex
 		currentSpec *gauravkr19devv1alpha1.VaultMonitorSpec
 	)
 
-	// helpers for safe access to spec
+	// helpers for safe access to spec, read lock
 	getSpec := func() *gauravkr19devv1alpha1.VaultMonitorSpec {
 		mu.RLock()
 		defer mu.RUnlock()
@@ -47,11 +50,12 @@ func StartProbeLoop(ctx context.Context, mgr *monitor.Manager, configCh <-chan *
 	// initial interval fallback (small so tests iterate quickly; in production the CR should set)
 	currentInterval := 10 * time.Second
 
-	timer := time.NewTimer(currentInterval)
-	// stop timer immediately if it hasn't fired to avoid leak; we'll use Reset below
-	if !timer.Stop() {
-		<-timer.C
-	}
+	timer := time.NewTimer(currentInterval) // NewTimer creates a new Timer that will send the current time on its channel after at least duration d.
+	// stop timer immediately if it hasn't fired to avoid leak
+	defer timer.Stop()
+	// if !timer.Stop() {
+	// 	<-timer.C
+	// }
 
 	// helper to safely reset the timer
 	resetTimer := func(d time.Duration) {
@@ -76,34 +80,36 @@ func StartProbeLoop(ctx context.Context, mgr *monitor.Manager, configCh <-chan *
 		case <-ctx.Done():
 			log.Println("[agent] StartProbeLoop: context cancelled; exiting probe loop")
 			// make sure timer goroutine cleaned
-			timer.Stop()
+			// timer.Stop()
 			return
 
 		case spec, ok := <-configCh:
 			if !ok {
 				log.Println("[agent] StartProbeLoop: config channel closed; continuing with last config")
 				// do not exit; continue using currentSpec if present
+				configCh = nil
+				continue
+			}
+			if spec == nil {
+				log.Println("[agent] nil config received; ignoring")
 				continue
 			}
 			// log.Printf("[agent] config updated: probeIntervalSeconds=%d #dbs=%d", spec.ProbeIntervalSeconds, len(spec.DBConnections))
 			setSpec(spec)
 
 			// update probe interval immediately if CR provides one
-			if spec != nil && spec.ProbeIntervalSeconds > 0 {
+			if spec.ProbeIntervalSeconds > 0 {
 				newInterval := time.Duration(spec.ProbeIntervalSeconds) * time.Second
 				if newInterval != currentInterval {
 					currentInterval = newInterval
-					resetTimer(currentInterval)
+					// resetTimer(currentInterval)
 					log.Printf("[agent] probe interval set to %s", currentInterval)
 				}
-			} else {
-				// if no interval provided, keep previous
-				resetTimer(currentInterval)
 			}
+			// Always schedule/re-schedule after a config update.
+			resetTimer(currentInterval)
 
-		case <-timer.C:
-			// On each tick we re-schedule the next tick using the currentInterval.
-			// We will reset timer at loop end to currentInterval to be resilient to interval changes.
+		case <-timer.C: // the timer duration expires and the timer sends a value into timer.C
 			spec := getSpec()
 			if spec == nil {
 				log.Println("[agent] no config yet; skipping probe tick and resetting timer")
@@ -129,26 +135,27 @@ func StartProbeLoop(ctx context.Context, mgr *monitor.Manager, configCh <-chan *
 				// copy for closure
 				conn := dbc
 
+				// goroutine for probe
 				go func() {
+					defer wg.Done()
+					defer func() { <-sem }() // release slot
+
 					defer func() {
-						// recover any panic in probe so we don't crash the entire agent
+						// recover any panic in probe so we don't crash the entire agent,
+						// The recover built-in function allows a program to manage behavior of a panicking goroutine
 						if r := recover(); r != nil {
 							log.Printf("[agent][panic-recover] probe for %s recovered: %v", conn.Name, r)
 						}
 					}()
-					defer func() { <-sem }() // release slot
-					defer wg.Done()
 
 					// log.Printf("[agent] probing db '%s' host=%s db=%s driver=%s", conn.Name, conn.Host, conn.DBName, conn.Driver)
-
 					// new: use manager to handle probe, transitions, metrics, incident posting
-					mgr.HandleProbe(ctx, dbc, spec.Namespace, probeSingleDB, fetchK8sEvents, fetchOpenSearchLogs, postIncident)
+					mgr.HandleProbe(ctx, conn, spec.Namespace, probeSingleDB, fetchK8sEvents, fetchOpenSearchLogs, postIncident)
 
 					// log.Printf("[agent] PROBE SUCCESS for %s", conn.Name)
 				}()
 			}
-
-			// wait for all probes to finish (but don't block config updates)
+			// wait for all probes to finish, Config updates remain pending until this wait completes.
 			wg.Wait()
 
 			// reset the timer for next tick using possibly-updated interval
