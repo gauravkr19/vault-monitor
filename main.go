@@ -67,7 +67,11 @@ type VaultClient struct {
 	AuthMethod string
 	AuthPath   string
 	TokenFile  string
-	AuthMutex  sync.Mutex
+	AuthMutex  sync.RWMutex
+
+	// Fields for Pattern A background watcher
+	watcher     *vault.LifetimeWatcher
+	watcherStop context.CancelFunc		
 }
 
 // CompareResult captures the result for a single Vault-to-secret comparison.
@@ -289,6 +293,7 @@ func (vc *VaultClient) Login(ctx context.Context) error {
 	vc.AuthMutex.Lock()
 	defer vc.AuthMutex.Unlock()
 
+	// 1. Read fresh SA JWT token from disk (Pattern B base requirement)
 	jwtBytes, err := os.ReadFile(vc.TokenFile)
 	if err != nil {
 		return fmt.Errorf("read service account token from %q: %w", vc.TokenFile, err)
@@ -311,8 +316,83 @@ func (vc *VaultClient) Login(ctx context.Context) error {
 		return fmt.Errorf("vault login at %q returned no client token", loginPath)
 	}
 
+	// 2. Set newly acquired token on Vault client
 	vc.Client.SetToken(secret.Auth.ClientToken)
+
+	// 3. Stop active watcher routine if performing a re-login
+	if vc.watcherStop != nil {
+		vc.watcherStop()
+		vc.watcherStop = nil
+	}
+
+	// 4. Initialize LifetimeWatcher for the newly generated token (Pattern A)
+	watcher, err := vc.Client.NewLifetimeWatcher(&vault.LifetimeWatcherInput{
+		Secret: secret,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to create lifetime watcher: %w", err)
+	}
+
+	watcherCtx, watcherCancel := context.WithCancel(context.Background())
+	vc.watcherStop = watcherCancel
+	vc.watcher = watcher
+
+	// 5. Start watcher goroutine
+	go watcher.Start()
+	go vc.monitorWatcher(watcherCtx, watcher)
+
 	return nil
+}
+
+// monitorWatcher handles successful renewal signals and failure channels.
+func (vc *VaultClient) monitorWatcher(ctx context.Context, watcher *vault.LifetimeWatcher) {
+	for {
+		// the select block pauses execution until one of three specific events occurs
+		select {
+		case <-ctx.Done():
+			watcher.Stop()
+			return
+		case err := <-watcher.DoneCh():
+			if err != nil {
+				// Renewal failed (e.g., Vault unreachable over 24h, or token expired)
+				log.Printf("[WARN] Vault token renewal stopped: %v. Fallback re-login will trigger on next API call.", err)
+			}
+			return
+		case renewal := <-watcher.RenewCh():
+			log.Printf("[INFO] Vault token successfully renewed. New Lease Duration: %ds", renewal.Secret.Auth.LeaseDuration)
+		}
+	}
+}
+
+// DoWithFallback executes Vault API operations with automatic re-login on 403/401 errors.
+func (vc *VaultClient) DoWithFallback(ctx context.Context, fn func(c *vault.Client) error) error {
+	vc.AuthMutex.RLock()
+	err := fn(vc.Client)
+	vc.AuthMutex.RUnlock() // Release read lock immediately after call completes
+
+	if err == nil {
+		return nil
+	}
+
+	// Check if the error indicates an expired or invalid token
+	if strings.Contains(err.Error(), "permission denied") ||
+	   strings.Contains(err.Error(), "invalid token") ||
+	   strings.Contains(err.Error(), "403") {
+
+		log.Printf("[WARN] Vault request failed due to expired token. Triggering Pattern B re-authentication from disk...")
+
+		// Safe to call Login now because RLock was released above
+		if loginErr := vc.Login(ctx); loginErr != nil {
+			return fmt.Errorf("re-authentication failed after token expiry: %w (original error: %v)", loginErr, err)
+		}
+
+		// Retry original function under read lock after successful re-login
+		vc.AuthMutex.RLock()
+		defer vc.AuthMutex.RUnlock()
+		return fn(vc.Client)
+	}
+
+	return err
 }
 
 // ReadPassword reads the password field from the given Vault secret path.
